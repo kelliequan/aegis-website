@@ -61,6 +61,7 @@ input,select{width:100%;background:var(--card);border:1px solid var(--line);colo
 <main class="wrap" id="app"><p class="muted">Loading…</p></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="/advertise/config.js"></script>
+<script src="/advertise/areas.js"></script>
 <script>
 (function () {
 'use strict';
@@ -73,13 +74,7 @@ var PLANS = [
 ];
 var EXTRA = 500;
 var STATES = ['Abia','Adamawa','Akwa Ibom','Anambra','Bauchi','Bayelsa','Benue','Borno','Cross River','Delta','Ebonyi','Edo','Ekiti','Enugu','FCT (Abuja)','Gombe','Imo','Jigawa','Kaduna','Kano','Katsina','Kebbi','Kogi','Kwara','Lagos','Nasarawa','Niger','Ogun','Ondo','Osun','Oyo','Plateau','Rivers','Sokoto','Taraba','Yobe','Zamfara'];
-var COMMON = {
-  'Lagos': ['Lekki','Ikoyi','Victoria Island','Ajah','Yaba','Surulere','Ikeja','Maryland','Gbagada','Magodo','Ikorodu','Festac','Apapa','Sangotedo','Ogudu','Oshodi','Alimosho'],
-  'FCT (Abuja)': ['Maitama','Wuse','Garki','Asokoro','Gwarinpa','Jabi','Lugbe','Kubwa','Airport Road','GRA'],
-  'Rivers': ['GRA Phase 2','Rumuola','Trans Amadi','Rumuokoro'],
-  'Oyo': ['Bodija','Ring Road','Challenge','Akobo'],
-  'Ogun': ['Abeokuta','Sango Ota','Ijebu Ode']
-};
+var AREAS = window.AEGIS_AREAS || {};
 var sb = null, session = null, view = 'dash', tab = 'listings';
 var draft = null, timer = null, tick = null;
 
@@ -104,7 +99,7 @@ function renderSignIn() {
     '<p class="lead">One payment covers the banner and the sponsored listing in the AEGIS app. You choose the areas. Tenants only see your ad when they are looking in one of them.</p>' +
     '<div class="grid3" style="margin-bottom:12px">' + plans + '</div>' +
     '<p class="muted small" style="margin:0 0 28px">Need more areas? Each extra area is ' + naira(EXTRA) + ' for the whole ad. Only AEGIS-verified, available listings can be promoted.</p>' +
-    '<div class="how"><div><b>Sign in</b>Use your AEGIS phone number and password.</div><div><b>Pick a listing</b>It must be verified and available.</div><div><b>Pay by transfer</b>To a one-time account, within 24 hours.</div><div><b>AEGIS checks it</b>Usually within a day, then it goes live.</div></div>' +
+    '<div class="how"><div><b>Sign in</b>Use your AEGIS phone number and password.</div><div><b>Pick a listing</b>It must be verified and available.</div><div><b>Pay by transfer</b>To a one-time account, within 10 minutes.</div><div><b>AEGIS checks it</b>Usually within a day, then it goes live.</div></div>' +
     '<div class="card" style="max-width:420px"><h2>Sign in to advertise</h2><p class="muted small" style="margin:0">Same account as the AEGIS app.</p>' +
     '<form id="f" novalidate><label for="ph">Phone number</label><input id="ph" type="tel" inputmode="tel" autocomplete="tel" placeholder="0803 000 0000">' +
     '<label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password">' +
@@ -156,12 +151,16 @@ function renderCreate() {
   var chips = d.areas.map(function (a, i) { return '<span class="chip">' + esc(a.area) + ', ' + esc(a.state) + '<button data-x="' + i + '" aria-label="Remove ' + esc(a.area) + '">&times;</button></span>'; }).join('');
   var p = plan(d.days), n = d.areas.length;
   var opts = '<option value="">Choose a state</option>' + STATES.map(function (s) { return '<option' + (s === d.state ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('');
-  var list = (COMMON[d.state] || []).map(function (a) { return '<option value="' + esc(a) + '">'; }).join('');
+  var A = AREAS[d.state] || { lgas: [], places: [] };
+  var taken = {}; d.areas.forEach(function (x) { if (x.state === d.state) taken[x.area.toLowerCase()] = 1; });
+  var og = function (label, arr) { return arr.length ? '<optgroup label="' + label + '">' + arr.map(function (a) { return '<option value="' + esc(a) + '"' + (taken[a.toLowerCase()] ? ' disabled' : '') + (d.areaSel === a ? ' selected' : '') + '>' + esc(a) + '</option>'; }).join('') + '</optgroup>' : ''; };
+  var aopts = !d.state ? '<option value="">Choose a state first</option>' : '<option value="">Choose an area</option>' + og('Towns and neighbourhoods', A.places) + og('Local government areas', A.lgas) + '<option value="__other"' + (d.areaSel === '__other' ? ' selected' : '') + '>Other: type it yourself</option>';
   app.innerHTML =
     '<button class="btn link" id="back">&larr; Back to listings</button><h1 style="font-size:30px;margin-top:10px">Promote ' + esc(L.title) + '</h1>' +
     '<h2 style="margin-top:24px">1. How long?</h2><div class="grid3" style="margin-top:10px">' + PLANS.map(function (x) { return '<button class="plan' + (x.days === d.days ? ' on' : '') + '" data-d="' + x.days + '"><b>' + x.label + '</b><span>' + (x.sub ? x.sub + ' · ' : '') + 'up to ' + x.areas + ' areas included</span><span class="pr">' + naira(x.price) + '</span></button>'; }).join('') + '</div>' +
     '<h2 style="margin-top:28px">2. Where should tenants see it?</h2><p class="muted small" style="margin:0">Tenants see your ad when they search or choose one of these areas. Nobody elsewhere sees it.</p>' +
-    '<div class="row" style="margin-top:6px"><div><label for="st">State</label><select id="st">' + opts + '</select></div><div><label for="ar">Area</label><input id="ar" list="al" placeholder="Choose or type an area" maxlength="60" autocomplete="off"><datalist id="al">' + list + '</datalist></div></div>' +
+    '<div class="row" style="margin-top:6px"><div><label for="st">State</label><select id="st">' + opts + '</select></div><div><label for="ar">Area</label><select id="ar"' + (d.state ? '' : ' disabled') + '>' + aopts + '</select></div></div>' +
+    (d.areaSel === '__other' ? '<label for="at">Type the area name</label><input id="at" maxlength="60" autocomplete="off" placeholder="e.g. Ogba Estate" value="' + esc(d.areaTxt || '') + '">' : '') +
     '<div style="margin-top:10px"><button class="btn ghost sm" id="add">Add area</button></div><div class="err" id="e" role="alert"></div>' +
     '<div class="chips">' + chips + '</div>' +
     '<p class="small ' + (n > p.areas ? '' : 'muted') + '" style="margin:10px 0 0">' + n + ' area' + (n === 1 ? '' : 's') + ' chosen · ' + p.areas + ' included' + (n > p.areas ? ' · ' + (n - p.areas) + ' extra × ' + naira(EXTRA) : '') + '</p>' +
@@ -174,20 +173,22 @@ function renderCreate() {
   document.getElementById('back').onclick = function () { setView('dash'); };
   [].forEach.call(app.querySelectorAll('.plan'), function (b) { b.onclick = function () { d.days = +b.getAttribute('data-d'); renderCreate(); }; });
   [].forEach.call(app.querySelectorAll('.chip button'), function (b) { b.onclick = function () { d.areas.splice(+b.getAttribute('data-x'), 1); renderCreate(); }; });
-  document.getElementById('st').onchange = function (e) { d.state = e.target.value; renderCreate(); };
-  var ar = document.getElementById('ar');
+  document.getElementById('st').onchange = function (e) { d.state = e.target.value; d.areaSel = ''; d.areaTxt = ''; renderCreate(); };
+  document.getElementById('ar').onchange = function (e) { d.areaSel = e.target.value; renderCreate(); var at = document.getElementById('at'); if (at) at.focus(); };
+  var atEl = document.getElementById('at');
+  if (atEl) { atEl.addEventListener('input', function () { d.areaTxt = atEl.value; }); atEl.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); add(); } }); }
   function add() {
     var e = document.getElementById('e'); e.textContent = '';
-    var a = clean(ar.value);
+    var a = d.areaSel === '__other' ? clean(d.areaTxt) : d.areaSel;
     if (!d.state) { e.textContent = 'Choose a state first.'; return; }
-    if (a.length < 2 || a.length > 60) { e.textContent = 'Choose or type an area (2 to 60 letters).'; return; }
+    if (!d.areaSel) { e.textContent = 'Choose an area from the list.'; return; }
+    if (a.length < 2 || a.length > 60) { e.textContent = 'Type the area name (2 to 60 letters).'; return; }
     if (d.areas.length >= 30) { e.textContent = 'You can choose up to 30 areas.'; return; }
     for (var i = 0; i < d.areas.length; i++) if (d.areas[i].state === d.state && d.areas[i].area.toLowerCase() === a.toLowerCase()) { e.textContent = 'That area is already added.'; return; }
-    d.areas.push({ state: d.state, area: a }); renderCreate();
+    d.areas.push({ state: d.state, area: a }); d.areaSel = ''; d.areaTxt = ''; renderCreate();
     var f = document.getElementById('ar'); if (f) f.focus();
   }
   document.getElementById('add').onclick = add;
-  ar.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); add(); } });
   document.getElementById('ok').onchange = function (e) { d.agreed = e.target.checked; document.getElementById('go').disabled = !(d.agreed && d.areas.length > 0); };
   document.getElementById('go').onclick = function () {
     var b = this, e = document.getElementById('e2'); e.textContent = ''; b.disabled = true; b.textContent = 'Creating your ad…';
@@ -198,7 +199,7 @@ function renderCreate() {
 }
 
 // ---------- pay and follow one ad
-function left(ms) { if (ms <= 0) return '0:00:00'; var s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); s = s % 60; return h + ':' + (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s; }
+function left(ms) { if (!(ms > 0)) return '0:00'; var s = Math.floor(ms / 1000), m = Math.floor(s / 60); s = s % 60; return m + ':' + (s < 10 ? '0' : '') + s; }
 function renderPay() {
   head();
   app.innerHTML = '<button class="btn link" id="back">&larr; My ads</button><div id="body" style="margin-top:12px"><p class="muted"><span class="spin"></span>Loading…</p></div>';
@@ -227,7 +228,7 @@ function showAd(a, b) {
         '<p class="muted small" style="margin:14px 0 0">to this account at Providus Bank</p><div class="acct" id="acct">' + esc(a.account_number) + '</div><div>' + esc(a.account_name || 'AEGIS PROP TECH LTD') + '</div>' +
         '<p style="margin:14px 0 0"><button class="btn sm" id="copy">Copy account number</button></p></div>' +
         '<div class="notice warn" style="margin-top:12px">This account works for one payment of exactly ' + naira(a.amount) + ' and closes in <b id="cd">' + left(exp - Date.now()) + '</b>. Pay from any bank. A different amount will not activate your ad; it will be refunded to you.</div>' +
-        '<p class="muted small"><span class="spin"></span>Waiting for your payment. You can leave this page open or come back later from My ads.</p>';
+        '<p class="muted small"><span class="spin"></span>Waiting for your payment. Stay on this page until it is confirmed.</p>';
     }
     if (a.held_amount > 0) html += '<div class="notice bad" style="margin-top:12px">We received ' + naira(a.held_amount) + ', which is not the price of this ad. AEGIS will refund it to the account it came from.</div>';
   } else if (st === 'paid') {
@@ -237,7 +238,7 @@ function showAd(a, b) {
   } else if (st === 'declined') {
     html += '<div class="notice bad"><b>AEGIS did not approve this ad.</b><br>' + esc(a.decline_reason || '') + '<br>' + (a.refund_status === 'sent' ? 'Your refund has been sent.' : 'Your payment will be refunded in 1 to 3 working days.') + '</div>';
   } else if (st === 'expired') {
-    html += '<div class="notice bad"><b>The payment account closed.</b> No payment arrived in 24 hours. If you did send money, it will be refunded in 1 to 3 working days. You can start again.</div>';
+    html += '<div class="notice bad"><b>The payment account closed.</b> No payment arrived in 10 minutes. If you did send money, it will be refunded in 1 to 3 working days. You can start again.</div>';
   } else if (st === 'stopped' || st === 'ended') {
     html += '<div class="notice">' + (st === 'ended' ? 'This ad has finished.' : '<b>This ad stopped.</b> ' + esc(a.stop_reason || '') + '. The remaining days are not refunded.') + '</div>';
   } else { html += '<div class="notice">Status: ' + esc(st) + '</div>'; }
