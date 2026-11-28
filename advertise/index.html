@@ -61,7 +61,7 @@ input,select{width:100%;background:var(--card);border:1px solid var(--line);colo
 <main class="wrap" id="app"><p class="muted">Loading…</p></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="/advertise/config.js"></script>
-<script src="/advertise/areas.js"></script>
+<script src="/advertise/areas.js?v=2"></script>
 <script>
 (function () {
 'use strict';
@@ -75,6 +75,7 @@ var PLANS = [
 var EXTRA = 500;
 var STATES = ['Abia','Adamawa','Akwa Ibom','Anambra','Bauchi','Bayelsa','Benue','Borno','Cross River','Delta','Ebonyi','Edo','Ekiti','Enugu','FCT (Abuja)','Gombe','Imo','Jigawa','Kaduna','Kano','Katsina','Kebbi','Kogi','Kwara','Lagos','Nasarawa','Niger','Ogun','Ondo','Osun','Oyo','Plateau','Rivers','Sokoto','Taraba','Yobe','Zamfara'];
 var AREAS = window.AEGIS_AREAS || {};
+var AREAS_OK = !!window.AEGIS_AREAS;
 var sb = null, session = null, view = 'dash', tab = 'listings';
 var draft = null, timer = null, tick = null;
 
@@ -85,7 +86,8 @@ function plan(days) { for (var i = 0; i < PLANS.length; i++) if (PLANS[i].days =
 function priceFor(days, n) { var p = plan(days); return p.price + EXTRA * Math.max(n - p.areas, 0); }
 function msg(e) { var m = e && e.message ? String(e.message) : ''; if (!m || /fetch|network|failed to/i.test(m)) return 'Could not reach AEGIS. Check your connection and try again.'; return m; }
 function fmtDate(d) { try { return new Date(d).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return ''; } }
-function setView(v) { view = v; clearTimers(); render(); window.scrollTo(0, 0); }
+function setHash(id) { try { history.replaceState(null, '', id ? '#ad=' + id : location.pathname + location.search); } catch (e) {} }
+function setView(v) { view = v; if (v === 'pay' && draft && draft.adId) setHash(draft.adId); else setHash(''); clearTimers(); render(); window.scrollTo(0, 0); }
 function clearTimers() { if (timer) clearInterval(timer); if (tick) clearInterval(tick); timer = tick = null; }
 function phoneOf(raw) { var d = String(raw || '').replace(/[^\d+]/g, ''); if (d.charAt(0) === '+') return d; if (d.indexOf('234') === 0) return '+' + d; return '+234' + d.replace(/^0/, ''); }
 function rpc(name, args) { return sb.rpc(name, args || {}).then(function (r) { if (r.error) throw r.error; return r.data; }); }
@@ -120,7 +122,7 @@ function renderSignIn() {
 
 function head() {
   whoEl.innerHTML = '<span>Signed in</span><button class="btn ghost sm" id="out">Sign out</button>';
-  document.getElementById('out').onclick = function () { sb.auth.signOut().then(function () { session = null; draft = null; render(); }); };
+  document.getElementById('out').onclick = function () { sb.auth.signOut().then(function () { session = null; draft = null; setHash(''); render(); }); };
 }
 
 // ---------- dashboard
@@ -154,7 +156,7 @@ function renderCreate() {
   var A = AREAS[d.state] || { lgas: [], places: [] };
   var taken = {}; d.areas.forEach(function (x) { if (x.state === d.state) taken[x.area.toLowerCase()] = 1; });
   var og = function (label, arr) { return arr.length ? '<optgroup label="' + label + '">' + arr.map(function (a) { return '<option value="' + esc(a) + '"' + (taken[a.toLowerCase()] ? ' disabled' : '') + (d.areaSel === a ? ' selected' : '') + '>' + esc(a) + '</option>'; }).join('') + '</optgroup>' : ''; };
-  var aopts = !d.state ? '<option value="">Choose a state first</option>' : '<option value="">Choose an area</option>' + og('Towns and neighbourhoods', A.places) + og('Local government areas', A.lgas) + '<option value="__other"' + (d.areaSel === '__other' ? ' selected' : '') + '>Other: type it yourself</option>';
+  var aopts = !d.state ? '<option value="">Choose a state first</option>' : !AREAS_OK ? '<option value="">The area list did not load. Refresh the page.</option><option value="__other"' + (d.areaSel === '__other' ? ' selected' : '') + '>Other: type it yourself</option>' : '<option value="">Choose an area</option>' + og('Towns and neighbourhoods', A.places) + og('Local government areas', A.lgas) + '<option value="__other"' + (d.areaSel === '__other' ? ' selected' : '') + '>Other: type it yourself</option>';
   app.innerHTML =
     '<button class="btn link" id="back">&larr; Back to listings</button><h1 style="font-size:30px;margin-top:10px">Promote ' + esc(L.title) + '</h1>' +
     '<h2 style="margin-top:24px">1. How long?</h2><div class="grid3" style="margin-top:10px">' + PLANS.map(function (x) { return '<button class="plan' + (x.days === d.days ? ' on' : '') + '" data-d="' + x.days + '"><b>' + x.label + '</b><span>' + (x.sub ? x.sub + ' · ' : '') + 'up to ' + x.areas + ' areas included</span><span class="pr">' + naira(x.price) + '</span></button>'; }).join('') + '</div>' +
@@ -169,7 +171,7 @@ function renderCreate() {
     '<div class="tot"><span>Total</span><span>' + naira(priceFor(d.days, n)) + '</span></div></div>' +
     '<div class="notice warn" style="margin-top:12px">Before you pay: if this listing is rented or taken down while the ad is running, the ad stops and the remaining days are <b>not</b> refunded. After you pay, AEGIS checks the ad. If it is declined, your payment is refunded in 1 to 3 working days. You cannot edit an ad once it is live.</div>' +
     '<label class="check"><input type="checkbox" id="ok"' + (d.agreed ? ' checked' : '') + '><span>I understand and agree.</span></label>' +
-    '<div class="err" id="e2" role="alert"></div><button class="btn" id="go" style="margin-top:6px"' + (n < 1 || !d.agreed ? ' disabled' : '') + '>Continue to payment · ' + naira(priceFor(d.days, Math.max(n, 1))) + '</button>';
+    '<div class="err" id="e2" role="alert"></div><button class="btn" id="go" style="margin-top:6px"' + (n < 1 || !d.agreed ? ' disabled' : '') + '>' + (n < 1 ? 'Add at least one area' : 'Continue to payment · ' + naira(priceFor(d.days, n))) + '</button>';
   document.getElementById('back').onclick = function () { setView('dash'); };
   [].forEach.call(app.querySelectorAll('.plan'), function (b) { b.onclick = function () { d.days = +b.getAttribute('data-d'); renderCreate(); }; });
   [].forEach.call(app.querySelectorAll('.chip button'), function (b) { b.onclick = function () { d.areas.splice(+b.getAttribute('data-x'), 1); renderCreate(); }; });
@@ -230,6 +232,8 @@ function showAd(a, b) {
         '<div class="notice warn" style="margin-top:12px">This account works for one payment of exactly ' + naira(a.amount) + ' and closes in <b id="cd">' + left(exp - Date.now()) + '</b>. Pay from any bank. A different amount will not activate your ad; it will be refunded to you.</div>' +
         '<p class="muted small"><span class="spin"></span>Waiting for your payment. Stay on this page until it is confirmed.</p>';
     }
+    if (a.account_number && exp > Date.now()) html += '<p class="muted small">Made a mistake? Do not pay. The account closes by itself and the ad is cancelled, then you can start again.</p>';
+    else html += '<p><button class="btn ghost sm" id="cancelad">Cancel this ad</button><span class="err" id="ce" role="alert" style="margin-left:10px"></span></p>';
     if (a.held_amount > 0) html += '<div class="notice bad" style="margin-top:12px">We received ' + naira(a.held_amount) + ', which is not the price of this ad. AEGIS will refund it to the account it came from.</div>';
   } else if (st === 'paid') {
     html += '<div class="notice ok"><b>Payment received.</b> AEGIS is checking your ad. This usually takes less than a day. We will tell you when it goes live.</div>';
@@ -239,12 +243,18 @@ function showAd(a, b) {
     html += '<div class="notice bad"><b>AEGIS did not approve this ad.</b><br>' + esc(a.decline_reason || '') + '<br>' + (a.refund_status === 'sent' ? 'Your refund has been sent.' : 'Your payment will be refunded in 1 to 3 working days.') + '</div>';
   } else if (st === 'expired') {
     html += '<div class="notice bad"><b>The payment account closed.</b> No payment arrived in 10 minutes. If you did send money, it will be refunded in 1 to 3 working days. You can start again.</div>';
+  } else if (st === 'paused') {
+    html += '<div class="notice"><b>This ad is paused by AEGIS.</b> Contact support@aegisproptech.com if you have questions.</div>';
+  } else if (st === 'cancelled') {
+    html += '<div class="notice">This ad was cancelled.</div>';
   } else if (st === 'stopped' || st === 'ended') {
     html += '<div class="notice">' + (st === 'ended' ? 'This ad has finished.' : '<b>This ad stopped.</b> ' + esc(a.stop_reason || '') + '. The remaining days are not refunded.') + '</div>';
   } else { html += '<div class="notice">Status: ' + esc(st) + '</div>'; }
   b.innerHTML = html;
   var c = document.getElementById('copy');
   if (c) c.onclick = function () { var n = a.account_number; (navigator.clipboard ? navigator.clipboard.writeText(n) : Promise.reject()).then(function () { c.textContent = 'Copied'; }, function () { var r = document.createRange(); r.selectNodeContents(document.getElementById('acct')); var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); c.textContent = 'Select and copy'; }); };
+  var cx = document.getElementById('cancelad');
+  if (cx) cx.onclick = function () { cx.disabled = true; rpc('advertise_cancel', { p_ad: a.ad_id }).then(function () { tab = 'ads'; setView('dash'); }, function (e) { cx.disabled = false; var ce = document.getElementById('ce'); if (ce) ce.textContent = msg(e); }); };
   var r = document.getElementById('retry');
   if (r) r.onclick = function () { r.disabled = true; rpc('advertise_request_account', { p_ad: a.ad_id }).then(function () { setView('pay'); }, function (e) { r.disabled = false; alert(msg(e)); }); };
   if (tick) clearInterval(tick); tick = null;
@@ -286,6 +296,8 @@ function start() {
     app.innerHTML = '<div class="notice bad">This page is not connected yet. Please try again later.</div>'; return;
   }
   sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
+  var m = /^#ad=([0-9a-f-]{36})$/i.exec(location.hash || '');
+  if (m) { draft = { adId: m[1] }; view = 'pay'; }
   sb.auth.getSession().then(function (r) { session = r && r.data ? r.data.session : null; render(); }, function () { session = null; render(); });
   sb.auth.onAuthStateChange(function (ev, s) { if (ev === 'SIGNED_OUT') { session = null; render(); } });
 }
