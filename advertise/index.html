@@ -227,7 +227,7 @@ function showAd(a, b) {
       html += '<div class="card"><span class="spin"></span>Creating your one-time payment account… this takes a few seconds.</div>';
     } else {
       html += '<div class="card"><p class="muted small" style="margin:0">Transfer exactly</p><div style="font-size:30px;font-weight:800;color:var(--gold)">' + naira(a.amount) + '</div>' +
-        '<p class="muted small" style="margin:14px 0 0">to this account at Providus Bank</p><div class="acct" id="acct">' + esc(a.account_number) + '</div><div>' + esc(a.account_name || 'AEGIS PROP TECH LTD') + '</div>' +
+        '<p class="muted small" style="margin:14px 0 0">to this account' + (a.bank_name ? ' at ' + esc(a.bank_name) : '') + '</p><div class="acct" id="acct">' + esc(a.account_number) + '</div><div>' + esc(a.account_name || 'AEGIS PROP TECH LTD') + '</div>' +
         '<p style="margin:14px 0 0"><button class="btn sm" id="copy">Copy account number</button></p></div>' +
         '<div class="notice warn" style="margin-top:12px">This account works for one payment of exactly ' + naira(a.amount) + ' and closes in <b id="cd">' + left(exp - Date.now()) + '</b>. Pay from any bank. A different amount will not activate your ad; it will be refunded to you.</div>' +
         '<p class="muted small"><span class="spin"></span>Waiting for your payment. Stay on this page until it is confirmed.</p>';
